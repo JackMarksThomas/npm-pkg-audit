@@ -1,0 +1,6 @@
+- [x] Project scaffolded as npm CLI tool (update-checker)
+- [ ] Customize CLI logic if requested
+- [ ] Add tests if requested
+- [x] README.md and copilot-instructions.md created
+- [x] package.json with bin field for CLI
+- [x] index.js with CLI logic

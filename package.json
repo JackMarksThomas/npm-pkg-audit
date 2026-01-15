@@ -1,0 +1,11 @@
+{
+  "name": "npm-pkg-audit",
+  "version": "1.0.0",
+  "description": "CLI tool to check npm package updates and output CSV report.",
+  "main": "index.js",
+  "bin": {
+    "npm-pkg-audit": "index.js"
+  },
+  "author": "Jack Marks-Thomas",
+  "license": "MIT"
+}
