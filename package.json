@@ -2,10 +2,37 @@
   "name": "npm-pkg-audit",
   "version": "1.0.0",
   "description": "CLI tool to check npm package updates and output CSV report.",
+  "type": "module",
   "main": "index.js",
   "bin": {
     "npm-pkg-audit": "index.js"
   },
+  "files": [
+    "index.js",
+    "README.md"
+  ],
+  "keywords": [
+    "npm",
+    "cli",
+    "dependency",
+    "audit",
+    "csv",
+    "semver"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JackMarksThomas/npm-pkg-audit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JackMarksThomas/npm-pkg-audit/issues"
+  },
+  "homepage": "https://github.com/JackMarksThomas/npm-pkg-audit#readme",
   "author": "Jack Marks-Thomas",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "semver": "^7.7.4"
+  }
 }
