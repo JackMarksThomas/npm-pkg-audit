@@ -73,3 +73,15 @@ After the CSV output, the CLI prints an aggregate summary:
 - `Scored packages: A/B (errors/skipped ignored)`
 
 Packages that return `Error` (for example missing installed version or failed latest version parsing) are excluded from the aggregate score and percentage.
+
+## Testing
+
+Run the test suite with:
+
+```sh
+npm test
+```
+
+The suite uses Node built-ins (`node:test`, `node:assert`) and includes:
+- unit tests for status, score mapping, CSV escaping, installed-version fallback, and summary math
+- lightweight CLI integration tests with mocked npm registry responses
