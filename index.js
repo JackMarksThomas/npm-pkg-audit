@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 // npm-pkg-audit CLI
 // Usage: npm-pkg-audit [path/to/package.json] [--out report.csv]
-// Outputs CSV: Package,Declared Range,Latest Version,Status,Score
+// Outputs CSV: Package,Installed Version,Latest Version,Status,Score
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import semver from 'semver';
+import {
+  auditDependencies,
+  buildCsvOutput,
+  loadLockfile,
+  summarizeResults,
+} from './lib/audit-core.js';
 
 const { values, positionals } = parseArgs({
   args: process.argv.slice(2),
@@ -33,80 +38,28 @@ const allDeps = {
   ...(pkg.devDependencies ?? {}),
 };
 
-async function getLatestVersion(pkgName) {
-  const url = `https://registry.npmjs.org/${encodeURIComponent(pkgName)}`;
+const pkgDir = dirname(pkgPath);
 
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return { latest: null, error: `HTTP ${res.status}` };
+const npmLock = loadLockfile(pkgDir);
 
-    const info = await res.json();
-    const latest = info['dist-tags']?.latest ?? null;
-    return { latest, error: latest ? null : 'Missing latest dist-tag' };
-  } catch (error) {
-    return { latest: null, error: error.message ?? 'Network error' };
-  }
-}
+const deps = Object.keys(allDeps).sort((a, b) => a.localeCompare(b));
 
-function getStatus(declaredRange, latest) {
-  const validRange = semver.validRange(declaredRange);
-  const latestValid = semver.valid(latest);
+const results = await auditDependencies(deps, {
+  pkgDir,
+  npmLock,
+  fetchImpl: fetch,
+  onError: (message) => console.error(message),
+});
 
-  if (!validRange) return 'Unsupported range';
-  if (!latestValid) return 'Error';
-  if (semver.satisfies(latestValid, validRange)) return 'In range';
-
-  const minDeclared = semver.minVersion(validRange);
-  if (!minDeclared) return 'Unsupported range';
-
-  return semver.diff(minDeclared.version, latestValid) ?? 'Up-to-date';
-}
-
-function getScore(status) {
-  const scores = {
-    major: 1,
-    minor: 2,
-    patch: 3,
-    premajor: 1,
-    preminor: 2,
-    prepatch: 3,
-    prerelease: 3,
-    'in range': 3,
-    'up-to-date': 3,
-  };
-
-  return scores[String(status).toLowerCase()] ?? '';
-}
-
-function csvEscape(value) {
-  const str = String(value ?? '');
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-}
-
-const deps = Object.entries(allDeps).sort(([a], [b]) => a.localeCompare(b));
-
-const results = await Promise.all(
-  deps.map(async ([name, declaredRange]) => {
-    const { latest, error } = await getLatestVersion(name);
-    if (error) console.error(`Error fetching ${name}: ${error}`);
-    const status = latest ? getStatus(declaredRange, latest) : 'Error';
-    const score = getScore(status);
-    return { name, declaredRange, latest, status, score };
-  })
-);
-
-const csvLines = [
-  'Package,Declared Range,Latest Version,Status,Score',
-  ...results.map(({ name, declaredRange, latest, status, score }) =>
-    [name, declaredRange, latest ?? '', status, score].map(csvEscape).join(',')
-  ),
-];
-
-const output = csvLines.join('\n');
+const output = buildCsvOutput(results);
+const { summaryLines } = summarizeResults(results);
 
 if (values.out) {
   writeFileSync(values.out, output, 'utf8');
   console.log(`CSV report written to ${values.out}`);
+  console.log(summaryLines.join('\n'));
 } else {
   console.log(output);
+  console.log('');
+  console.log(summaryLines.join('\n'));
 }

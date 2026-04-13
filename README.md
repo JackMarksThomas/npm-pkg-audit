@@ -1,6 +1,6 @@
 # npm-pkg-audit
 
-A CLI tool to check all `dependencies` and `devDependencies` in a `package.json`, fetch the latest versions from npm, compare them to declared ranges, and output a CSV report.
+A CLI tool to check all `dependencies` and `devDependencies` in a `package.json`, fetch the latest versions from npm, compare them to installed versions, and output a CSV report.
 
 ## Installation and usage
 
@@ -48,16 +48,40 @@ npx npm-pkg-audit /path/to/package.json --out report.csv
 The output is a CSV with the following columns:
 
 ```
-Package,Declared Range,Latest Version,Status,Score
+Package,Installed Version,Latest Version,Status,Score
 ```
 
 `Status` is one of:
-- `In range` when the latest npm version satisfies the declared range
-- `major`, `minor`, `patch` (or pre-release equivalents) when an update is available outside the declared range
-- `Unsupported range` for non-semver-compatible declarations
-- `Error` when package metadata cannot be fetched
+- `up-to-date` when installed and latest versions are the same
+- `major`, `minor`, `patch` (or pre-release equivalents) when an update is available
+- `Error` when an installed or latest version cannot be determined or parsed
+
+Installed version lookup order:
+- `node_modules/<pkg>/package.json` version
+- `package-lock.json` / `npm-shrinkwrap.json` version fallback
 
 `Score` is currently:
 - `1` for major-level updates
 - `2` for minor-level updates
-- `3` for patch-level, pre-release, or in-range results
+- `3` for patch-level, pre-release, or up-to-date results
+
+## Overall score summary
+
+After the CSV output, the CLI prints an aggregate summary:
+
+- `Overall score: X.XX/3 (YY.YY%)`
+- `Scored packages: A/B (errors/skipped ignored)`
+
+Packages that return `Error` (for example missing installed version or failed latest version parsing) are excluded from the aggregate score and percentage.
+
+## Testing
+
+Run the test suite with:
+
+```sh
+npm test
+```
+
+The suite uses Node built-ins (`node:test`, `node:assert`) and includes:
+- unit tests for status, score mapping, CSV escaping, installed-version fallback, and summary math
+- lightweight CLI integration tests with mocked npm registry responses

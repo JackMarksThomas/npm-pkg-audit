@@ -1,14 +1,18 @@
 {
   "name": "npm-pkg-audit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "CLI tool to check npm package updates and output CSV report.",
   "type": "module",
   "main": "index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "bin": {
     "npm-pkg-audit": "index.js"
   },
   "files": [
     "index.js",
+    "lib/audit-core.js",
     "README.md"
   ],
   "keywords": [
@@ -20,7 +24,7 @@
     "semver"
   ],
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=18.3.0"
   },
   "repository": {
     "type": "git",
