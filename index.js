@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // npm-pkg-audit CLI
 // Usage: npm-pkg-audit [path/to/package.json] [--out report.csv]
-// Outputs CSV: Package,Declared Range,Latest Version,Status,Score
+// Outputs CSV: Package,Installed Version,Latest Version,Status,Score
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import semver from 'semver';
 
@@ -33,6 +33,42 @@ const allDeps = {
   ...(pkg.devDependencies ?? {}),
 };
 
+const pkgDir = dirname(pkgPath);
+
+function readJsonIfExists(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+const npmLock =
+  readJsonIfExists(resolve(pkgDir, 'package-lock.json')) ??
+  readJsonIfExists(resolve(pkgDir, 'npm-shrinkwrap.json'));
+
+function getInstalledVersion(pkgName) {
+  const installedPkgPath = resolve(
+    pkgDir,
+    'node_modules',
+    ...pkgName.split('/'),
+    'package.json'
+  );
+  const installedPkg = readJsonIfExists(installedPkgPath);
+  if (installedPkg?.version) return installedPkg.version;
+
+  if (!npmLock) return null;
+
+  const v2Path = `node_modules/${pkgName}`;
+  const v2Version = npmLock.packages?.[v2Path]?.version;
+  if (v2Version) return v2Version;
+
+  const v1Version = npmLock.dependencies?.[pkgName]?.version;
+  if (v1Version) return v1Version;
+
+  return null;
+}
+
 async function getLatestVersion(pkgName) {
   const url = `https://registry.npmjs.org/${encodeURIComponent(pkgName)}`;
 
@@ -48,18 +84,14 @@ async function getLatestVersion(pkgName) {
   }
 }
 
-function getStatus(declaredRange, latest) {
-  const validRange = semver.validRange(declaredRange);
+function getStatus(installedVersion, latest) {
+  const installedValid = semver.valid(installedVersion);
   const latestValid = semver.valid(latest);
 
-  if (!validRange) return 'Unsupported range';
+  if (!installedValid) return 'Error';
   if (!latestValid) return 'Error';
-  if (semver.satisfies(latestValid, validRange)) return 'In range';
 
-  const minDeclared = semver.minVersion(validRange);
-  if (!minDeclared) return 'Unsupported range';
-
-  return semver.diff(minDeclared.version, latestValid) ?? 'Up-to-date';
+  return semver.diff(installedValid, latestValid) ?? 'up-to-date';
 }
 
 function getScore(status) {
@@ -75,7 +107,7 @@ function getScore(status) {
     'up-to-date': 3,
   };
 
-  return scores[String(status).toLowerCase()] ?? '';
+  return scores[String(status).toLowerCase()] ?? null;
 }
 
 function csvEscape(value) {
@@ -83,30 +115,46 @@ function csvEscape(value) {
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
-const deps = Object.entries(allDeps).sort(([a], [b]) => a.localeCompare(b));
+const deps = Object.keys(allDeps).sort((a, b) => a.localeCompare(b));
 
 const results = await Promise.all(
-  deps.map(async ([name, declaredRange]) => {
+  deps.map(async (name) => {
     const { latest, error } = await getLatestVersion(name);
+    const installedVersion = getInstalledVersion(name);
     if (error) console.error(`Error fetching ${name}: ${error}`);
-    const status = latest ? getStatus(declaredRange, latest) : 'Error';
+    const status = latest && installedVersion ? getStatus(installedVersion, latest) : 'Error';
     const score = getScore(status);
-    return { name, declaredRange, latest, status, score };
+    return { name, installedVersion, latest, status, score };
   })
 );
 
 const csvLines = [
-  'Package,Declared Range,Latest Version,Status,Score',
-  ...results.map(({ name, declaredRange, latest, status, score }) =>
-    [name, declaredRange, latest ?? '', status, score].map(csvEscape).join(',')
+  'Package,Installed Version,Latest Version,Status,Score',
+  ...results.map(({ name, installedVersion, latest, status, score }) =>
+    [name, installedVersion ?? '', latest ?? '', status, score ?? ''].map(csvEscape).join(',')
   ),
 ];
 
 const output = csvLines.join('\n');
 
+const scoredResults = results.filter(({ score }) => Number.isFinite(score));
+const scoredCount = scoredResults.length;
+const totalCount = results.length;
+const totalScore = scoredResults.reduce((sum, { score }) => sum + score, 0);
+const maxScore = scoredCount * 3;
+const overallOutOf3 = scoredCount > 0 ? totalScore / scoredCount : 0;
+const overallPercent = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
+const summaryLines = [
+  `Overall score: ${overallOutOf3.toFixed(2)}/3 (${overallPercent.toFixed(2)}%)`,
+  `Scored packages: ${scoredCount}/${totalCount} (errors/skipped ignored)`,
+];
+
 if (values.out) {
   writeFileSync(values.out, output, 'utf8');
   console.log(`CSV report written to ${values.out}`);
+  console.log(summaryLines.join('\n'));
 } else {
   console.log(output);
+  console.log('');
+  console.log(summaryLines.join('\n'));
 }
